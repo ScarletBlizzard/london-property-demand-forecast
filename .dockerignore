@@ -1,8 +1,31 @@
-.git
-.venv
-.env
-__pycache__
-.pytest_cache
-.ipynb_checkpoints
-primary-data
-notebooks
+# По умолчанию исключаем все
+**
+
+# Код приложения
+!src/
+!src/**
+
+# Две модели.
+!models/
+!models/sales_count.pickle
+!models/price_median.pickle
+
+# Только необходимый CSV
+!dataset/
+!dataset/data/
+!dataset/data/borough-month-eda.csv
+
+# Миграции.
+!migrations/
+!migrations/**
+
+# Установка пакета и настройки Alembic
+!pyproject.toml
+!uv.lock
+!README.md
+!.python-version
+!alembic.ini
+
+# Кеши исключаем даже внутри разрешённых каталогов
+**/__pycache__/
+**/*.py[cod]
