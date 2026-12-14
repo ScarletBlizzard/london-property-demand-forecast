@@ -1,3 +1,4 @@
+from functools import lru_cache
 from hashlib import sha256
 from pathlib import Path
 
@@ -8,7 +9,7 @@ import pandas as pd
 class Forecaster:
     def __init__(self, project_dir=None):
         """Загружает историю, модели и параметры подготовки признаков из каталога проекта."""
-        root = Path(project_dir) if project_dir else Path(__file__).resolve().parents[2]
+        root = Path(project_dir) if project_dir else Path(__file__).resolve().parents[3]
         self.history = pd.read_csv(
             root / "dataset/data/borough-month-eda.csv", parse_dates=["month"]
         )
@@ -104,3 +105,9 @@ class Forecaster:
             values.loc[month] = [row["sales_count"], row["price_median"]]
             rows.append(row)
         return pd.DataFrame(rows).set_index("month")
+
+
+# содаем сервис при первом вызове, а декоратор lru_cache сохранит результат для следующих вызовов
+@lru_cache(maxsize=1)
+def get_forecaster() -> Forecaster:
+    return Forecaster()

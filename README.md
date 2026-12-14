@@ -201,7 +201,7 @@ london-property-demand-forecast/
 После выполнения ML.ipynb можно загрузить выбранные модели из Python:
 
 ```python
-from lpdf.forecaster import Forecaster
+from lpdf.services.forecaster import Forecaster
 
 forecast = Forecaster()
 print(forecast.predict("Barnet", months=6))

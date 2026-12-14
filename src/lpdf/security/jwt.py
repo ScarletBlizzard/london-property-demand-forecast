@@ -5,14 +5,11 @@ from typing import Annotated
 import jwt
 from fastapi import Depends, HTTPException
 from fastapi.security import OAuth2PasswordBearer
-from pwdlib import PasswordHash
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from lpdf.db import get_session
-from lpdf.models import User
-
-pwd = PasswordHash.recommended()
+from lpdf.database.models import User
+from lpdf.database.session import get_session
 
 SECRET = os.environ["JWT_SECRET"]
 ALGORITHM = "HS256"

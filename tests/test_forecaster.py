@@ -5,7 +5,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from lpdf.forecaster import Forecaster
+from lpdf.services.forecaster import Forecaster
 
 
 @pytest.fixture

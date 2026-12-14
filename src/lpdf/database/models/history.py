@@ -1,10 +1,7 @@
 from sqlalchemy import JSON, ForeignKey
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column
 
-
-# общий базовый класс наших ORM-моделей - собирает сведения о таблицах в Base.metadata
-class Base(DeclarativeBase):
-    pass
+from lpdf.database.models.base import Base
 
 
 class History(Base):
@@ -25,12 +22,3 @@ class History(Base):
             index=True,  # индекс для поиска истории поиска по владельцу
         )
     )
-
-
-class User(Base):
-    __tablename__ = "users"
-
-    id: Mapped[int] = mapped_column(primary_key=True)
-    email: Mapped[str] = mapped_column(unique=True)
-    name: Mapped[str]
-    hashed_password: Mapped[str]
