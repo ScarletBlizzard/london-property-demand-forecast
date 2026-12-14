@@ -215,6 +215,117 @@ print(forecast.predict("Barnet", months=6))
 uv run pytest
 ```
 
+## Создание .env из example
+
+```bash
+cp .env.example .env
+```
+
+## Docker compose
+
+Сборка, запуск и поднятие в фоне:
+
+```bash
+docker compose up -d --build
+```
+
+Применить миграции к **чистой БД** после старта compose:
+
+```bash
+docker compose exec api alembic upgrade head
+```
+
+Проверить состояние:
+
+```bash
+docker compose ps
+```
+
+Остановка:
+
+```bash
+docker compose down
+```
+
+Старт без пересборки:
+
+```bash
+docker compose up -d
+```
+
+## Swagger UI и OpenAPI-схема
+
+После запуска контейнера:
+- [Swagger UI](http://localhost:8000/docs)
+- [OpenAPI схема](http://localhost:8000/openapi.json)
+
+## Миграции с Alembic
+
+Ревизия модели и БД для запуска генерации миграции:
+
+```bash
+uv run --env-file .env alembic revision --autogenerate -m "MIGRATION MESSAGE"
+```
+
+Применение миграции к БД:
+
+```bash
+uv run --env-file .env alembic upgrade head
+```
+
+Инициализация окружения миграций (не надо запускать - для инфо):
+
+```bash
+uv run alembic init -t async migrations
+```
+
+- migrations/env.py - отвечает за подключение к БД и доступ к описаниям таблиц
+
+## JWT
+
+Сгенерировать секрет:
+
+```bash
+openssl rand -hex 32
+```
+
+## Локальный запуск uvicorn
+
+```bash
+uv run uvicorn lpdf.main:app --reload --env-file .env
+```
+
+# Локальная БД вне compose
+
+```bash
+docker run -d \
+  --name lpdf-db \
+  -e POSTGRES_USER=lpdf \
+  -e POSTGRES_PASSWORD=EXAMPLE_PWD \
+  -e POSTGRES_DB=lpdf \
+  -p 127.0.0.1:5432:5432 \
+  -v lpdf-pgdata:/var/lib/postgresql/data \
+  postgres:16
+```
+
+Старт:
+
+```bash
+docker start lpdf-db
+```
+
+Статус:
+
+```bash
+docker exec -it lpdf-db psql -U lpdf -d lpdf -c '\dt'
+```
+
+Стоп:
+
+```bash
+docker stop lpdf-db
+```
+
 ## Docker
 
 Сборка:
@@ -228,12 +339,6 @@ docker build -t lpdf-api .
 ```bash
 docker run --rm --name lpdf-api -p 8000:8000 lpdf-api
 ```
-
-## Swagger UI и OpenAPI-схема
-
-После запуска контейнера:
-- [Swagger UI](http://localhost:8000/docs)
-- [OpenAPI схема](http://localhost:8000/openapi.json)
 
 ## 🤝 Процесс разработки
 
