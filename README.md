@@ -229,6 +229,12 @@ docker build -t lpdf-api .
 docker run --rm --name lpdf-api -p 8000:8000 lpdf-api
 ```
 
+## Swagger UI и OpenAPI-схема
+
+После запуска контейнера:
+- [Swagger UI](http://localhost:8000/docs)
+- [OpenAPI схема](http://localhost:8000/openapi.json)
+
 ## 🤝 Процесс разработки
 
 - Основная ветка для разработки — `dev`, в `main` мержим к чекпоинтам.
