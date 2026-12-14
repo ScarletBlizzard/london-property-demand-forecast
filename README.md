@@ -214,6 +214,21 @@ print(forecast.predict("Barnet", months=6))
 ```bash
 uv run pytest
 ```
+
+## Docker
+
+Сборка:
+
+```bash
+docker build -t lpdf-api .
+```
+
+Запуск:
+
+```bash
+docker run --rm --name lpdf-api -p 8000:8000 lpdf-api
+```
+
 ## 🤝 Процесс разработки
 
 - Основная ветка для разработки — `dev`, в `main` мержим к чекпоинтам.
