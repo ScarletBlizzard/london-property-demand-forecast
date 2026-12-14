@@ -1,31 +1,7 @@
-# По умолчанию исключаем все
-**
-
-# Код приложения
-!src/
-!src/**
-
-# Две модели.
-!models/
-!models/sales_count.pickle
-!models/price_median.pickle
-
-# Только необходимый CSV
-!dataset/
-!dataset/data/
-!dataset/data/borough-month-eda.csv
-
-# Миграции.
-!migrations/
-!migrations/**
-
-# Установка пакета и настройки Alembic
-!pyproject.toml
-!uv.lock
-!README.md
-!.python-version
-!alembic.ini
-
-# Кеши исключаем даже внутри разрешённых каталогов
+# Что попадает в образ, явно перечислено в COPY в Dockerfile.
+# Здесь только то, что не должно уходить в контекст сборки или попадать в образ.
+.env
+.git
+.venv
 **/__pycache__/
 **/*.py[cod]
