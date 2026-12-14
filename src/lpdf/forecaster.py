@@ -1,3 +1,4 @@
+from hashlib import sha256
 from pathlib import Path
 
 import numpy as np
@@ -14,6 +15,12 @@ class Forecaster:
         self.models = {
             target: pd.read_pickle(root / "models" / f"{target}.pickle")
             for target in ("sales_count", "price_median")
+        }
+        self.model_hashes = {
+            target: sha256(
+                (root / "models" / f"{target}.pickle").read_bytes()
+            ).hexdigest()
+            for target in self.models
         }
 
     def _features(self, borough, month, values, saved):

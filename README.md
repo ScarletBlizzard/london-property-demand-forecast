@@ -223,10 +223,30 @@ cp .env.example .env
 
 ## Docker compose
 
-Сборка, запуск и поднятие в фоне:
+Сборка, запуск и поднятие всего в фоне:
 
 ```bash
 docker compose up -d --build
+```
+
+Сборка, запуск и поднятие только api-сервиса в фоне:
+
+```bash
+docker compose up -d --build api
+```
+
+Ревизия модели и БД в compose через "одноразовый контейнер":
+
+```bash
+docker compose run --build --rm \
+  -v "$PWD/migrations:/app/migrations" \
+  api alembic revision --autogenerate -m "MIGRATION MESSAGE"
+```
+
+Применить миграции:
+
+```bash
+docker compose run --build --rm api alembic upgrade head
 ```
 
 Применить миграции к **чистой БД** после старта compose:
@@ -239,6 +259,12 @@ docker compose exec api alembic upgrade head
 
 ```bash
 docker compose ps
+```
+
+Выполнить psql к БД в compose:
+
+```bash
+docker compose exec db psql -U lpdf -d lpdf -c '\d forecasts'
 ```
 
 Остановка:

@@ -1,16 +1,18 @@
+from datetime import date
 from typing import Annotated
 
-from fastapi import Depends, FastAPI, HTTPException, Response
+from fastapi import Depends, FastAPI, HTTPException, Query, Response
 from fastapi.security import OAuth2PasswordRequestForm
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 from sqlalchemy import select, text
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.concurrency import run_in_threadpool
 
 from lpdf.auth import current_user, make_token, pwd
 from lpdf.db import get_session
 from lpdf.forecaster import Forecaster
-from lpdf.models import Forecast, User
+from lpdf.models import History, User
 
 app = FastAPI(title="London Property Demand Forecast")
 forecaster = Forecaster()
@@ -28,7 +30,21 @@ class ForecastRequest(BaseModel):
     months: int = Field(default=6, ge=1, le=24)
 
 
-class ForecastResponse(BaseModel):
+# описывает прогноз на один месяц
+class ForecastPoint(BaseModel):
+    month: date
+    sales_count: float = Field(ge=0)
+    price_median: float = Field(gt=0)
+
+
+class PredictionResponse(BaseModel):
+    id: int
+    borough: str
+    months: int
+    points: list[ForecastPoint]
+
+
+class HistoryItemResponse(BaseModel):
     model_config = ConfigDict(
         from_attributes=True
     )  # from_attributes=True позволяет Pydantic читать поля из атрибутов ORM-объекта
@@ -36,6 +52,7 @@ class ForecastResponse(BaseModel):
     id: int
     borough: str
     months: int
+    points: list[ForecastPoint]
 
 
 class UserRequest(BaseModel):
@@ -57,16 +74,29 @@ class TokenResponse(BaseModel):
     token_type: str = "bearer"
 
 
-@app.get("/ping")
-async def ping():
-    return {"status": "ok"}
+class ModelInfoResponse(BaseModel):
+    target: str
+    model_type: str
+    sha256: str
 
 
-@app.post("/forward", status_code=201)
+class InfoResponse(BaseModel):
+    description: str
+    models: list[ModelInfoResponse]
+    history_end: date
+    limitations: list[str]
+
+
+class HealthResponse(BaseModel):
+    status: str
+
+
+@app.post("/forward", response_model=PredictionResponse, status_code=201)
 async def forward(
     data: ForecastRequest,
     model: Annotated[Forecaster, Depends(get_forecaster)],
     session: Annotated[AsyncSession, Depends(get_session)],
+    user: Annotated[User, Depends(current_user)],
 ):
     if data.borough not in model.history.borough.values:
         raise HTTPException(
@@ -74,64 +104,109 @@ async def forward(
             detail="Район не найден",
         )
 
-    forecast = Forecast(
-        borough=data.borough,
-        months=data.months,
+    # выполним синхронный model.predict() в отдельном потоке
+    prediction = await run_in_threadpool(
+        model.predict,
+        data.borough,
+        data.months,
     )
 
-    session.add(forecast)
+    # собираем каждый месяц прогноза
+    points = [
+        ForecastPoint(
+            month=month.date(),
+            sales_count=float(row.sales_count),
+            price_median=float(row.price_median),
+        )
+        for month, row in prediction.iterrows()
+    ]
+
+    # сохраняем в историю прогнозов
+    history = History(
+        borough=data.borough,
+        months=data.months,
+        points=[
+            point.model_dump(mode="json") for point in points
+        ],  # сериализуем точки в json
+        user_id=user.id,
+    )
+
+    session.add(history)
     await session.commit()
 
-    # читать их после коммита как раз позволяет expire_on_commit=False
-    return {
-        "id": forecast.id,
-        "borough": forecast.borough,
-        "months": forecast.months,
-    }
+    return PredictionResponse(
+        id=history.id,
+        borough=history.borough,
+        months=history.months,
+        points=points,
+    )
 
 
-@app.get("/history", response_model=list[ForecastResponse])
+@app.get("/history", response_model=list[HistoryItemResponse])
 async def get_history(
     session: Annotated[AsyncSession, Depends(get_session)],
+    user: Annotated[User, Depends(current_user)],
+    borough: Annotated[str | None, Query(min_length=1)] = None,  # можно не указывать
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+    offset: Annotated[int, Query(ge=0)] = 0,
 ):
-    result = await session.scalars(select(Forecast).order_by(Forecast.id))
+    query = select(History).where(History.user_id == user.id)
+
+    if borough is not None:
+        query = query.where(History.borough == borough)
+
+    query = (
+        query.order_by(History.id.desc())  # сначала новые записи
+        .limit(limit)
+        .offset(offset)
+    )
+
+    result = await session.scalars(query)
     return result.all()
 
 
-@app.get("/history/{forecast_id}", response_model=ForecastResponse)
-async def get_forecast(
-    forecast_id: int,
+@app.get("/history/{history_id}", response_model=HistoryItemResponse)
+async def get_history_item(
+    history_id: int,
     session: Annotated[AsyncSession, Depends(get_session)],
+    user: Annotated[User, Depends(current_user)],
 ):
-    forecast = await session.get(Forecast, forecast_id)
+    history = await session.scalar(
+        select(History).where(
+            History.id == history_id,
+            History.user_id == user.id,
+        )
+    )
 
-    if forecast is None:
+    if history is None:
         raise HTTPException(
             status_code=404,
             detail="Запись истории не найдена",
         )
 
-    return forecast
+    return history
 
 
-@app.delete(
-    "/history/{forecast_id}",
-    status_code=204,
-    dependencies=[Depends(current_user)],  # проверка пользака перед обработкой
-)
-async def delete_forecast(
-    forecast_id: int,
+@app.delete("/history/{history_id}", status_code=204)
+async def delete_history(
+    history_id: int,
     session: Annotated[AsyncSession, Depends(get_session)],
+    user: Annotated[User, Depends(current_user)],
 ):
-    forecast = await session.get(Forecast, forecast_id)
+    history = await session.scalar(
+        select(History).where(
+            History.id == history_id,
+            History.user_id == user.id,
+        )
+    )
 
-    if forecast is None:
+    if history is None:
         raise HTTPException(
             status_code=404,
             detail="Запись истории не найдена",
         )
 
-    await session.delete(forecast)
+    await session.delete(history)
     await session.commit()
 
     return Response(status_code=204)
@@ -196,9 +271,45 @@ async def me(
     return user
 
 
-@app.get("/db-check")
-async def db_check(
+@app.get("/info", response_model=InfoResponse)
+async def info(
+    model: Annotated[Forecaster, Depends(get_forecaster)],
+):
+    return InfoResponse(
+        description="Прогноз числа продаж и медианной цены жилья по районам Лондона.",
+        models=[
+            ModelInfoResponse(
+                target=target,
+                model_type=type(
+                    saved["model"]
+                ).__name__,  # получаем название класса обученной модели
+                sha256=model.model_hashes[target],
+            )
+            for target, saved in model.models.items()
+        ],
+        history_end=model.history.month.max().date(),
+        limitations=[
+            "Прогноз начинается после последнего месяца истории, а не текущей даты.",
+            "Внешние признаки остаются на последнем доступном уровне.",
+            "После шестого месяца лаги включают предыдущие прогнозы модели.",
+        ],
+    )
+
+
+@app.get(
+    "/health",
+    response_model=HealthResponse,
+    responses={503: {"description": "База данных недоступна"}},
+)
+async def health(
     session: Annotated[AsyncSession, Depends(get_session)],
 ):
-    result = await session.execute(text("SELECT 1"))
-    return {"result": result.scalar_one()}
+    try:
+        await session.execute(text("SELECT 1"))
+    except SQLAlchemyError, OSError:  # OSError - чтобы сетевые соединения поймать
+        raise HTTPException(
+            status_code=503,
+            detail="БД недоступна",
+        ) from None
+
+    return HealthResponse(status="ok")
