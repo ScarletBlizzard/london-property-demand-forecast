@@ -282,7 +282,7 @@ openssl rand -hex 32  # значение для JWT_SECRET
 docker compose up -d --wait db
 
 # Собрать образ API и применить готовые миграции к БД.
-docker compose run --build --rm api alembic upgrade head
+docker compose run --rm api alembic upgrade head
 
 # Запустить API в фоне.
 docker compose up -d api
