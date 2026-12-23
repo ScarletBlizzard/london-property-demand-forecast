@@ -6,6 +6,7 @@ __pycache__/
 *.py[cod]
 .venv/
 venv/
+.ruff_cache/
 
 # Jupyter
 .ipynb_checkpoints/
