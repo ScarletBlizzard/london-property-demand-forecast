@@ -35,47 +35,29 @@ async def get_history(
     return result.all()
 
 
-@router.get("/history/{history_id}", response_model=HistoryItemResponse)
-async def get_history_item(
+async def owned_history(
     history_id: int,
     session: Annotated[AsyncSession, Depends(get_session)],
     user: Annotated[User, Depends(current_user)],
-):
-    history = await session.scalar(
-        select(History).where(
-            History.id == history_id,
-            History.user_id == user.id,
-        )
-    )
-
+) -> History:
+    history = await session.get(History, history_id)
     if history is None:
-        raise HTTPException(
-            status_code=404,
-            detail="Запись истории не найдена",
-        )
+        raise HTTPException(404, detail="Запись истории не найдена")
+    if history.user_id != user.id:
+        raise HTTPException(403, detail="Нет доступа к записи истории")
+    return history
 
+
+@router.get("/history/{history_id}", response_model=HistoryItemResponse)
+async def get_history_item(history: Annotated[History, Depends(owned_history)]):
     return history
 
 
 @router.delete("/history/{history_id}", status_code=204)
 async def delete_history(
-    history_id: int,
+    history: Annotated[History, Depends(owned_history)],
     session: Annotated[AsyncSession, Depends(get_session)],
-    user: Annotated[User, Depends(current_user)],
 ):
-    history = await session.scalar(
-        select(History).where(
-            History.id == history_id,
-            History.user_id == user.id,
-        )
-    )
-
-    if history is None:
-        raise HTTPException(
-            status_code=404,
-            detail="Запись истории не найдена",
-        )
-
     await session.delete(history)
     await session.commit()
 
