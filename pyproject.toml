@@ -31,6 +31,8 @@ module-name = "lpdf"
 
 [dependency-groups]
 dev = [
+    "mypy>=2.5.0",
+    "pandas-stubs>=3.1.2.261202",
     "pre-commit>=4.7.0",
     "pytest>=9.2.0",
     "ruff>=0.17.1",
@@ -41,3 +43,14 @@ notebooks = [
     "matplotlib>=3.11.2",
     "seaborn>=0.13.2",
 ]
+
+[tool.mypy]
+files = ["src", "tests"]
+python_version = "3.14"
+warn_unused_ignores = true
+warn_redundant_casts = true
+
+# код сервиса обязан быть аннотирован целиком, тестам это не требуется
+[[tool.mypy.overrides]]
+module = "lpdf.*"
+disallow_untyped_defs = true

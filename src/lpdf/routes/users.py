@@ -19,7 +19,7 @@ router = APIRouter(tags=["Пользователи"])
 async def create_user(
     data: UserRequest,
     session: Annotated[AsyncSession, Depends(get_session)],
-):
+) -> User:
     user = User(
         email=str(data.email),
         name=data.name,
@@ -48,7 +48,7 @@ async def login(
         OAuth2PasswordRequestForm, Depends()
     ],  # читает логин и пароль из формы, а не JSON
     session: Annotated[AsyncSession, Depends(get_session)],
-):
+) -> TokenResponse:
     user = await session.scalar(
         select(User).where(User.email == form.username)  # ищем пользаков по email
     )
@@ -70,5 +70,5 @@ async def login(
 @router.get("/me", response_model=UserResponse)
 async def me(
     user: Annotated[User, Depends(current_user)],
-):
+) -> User:
     return user

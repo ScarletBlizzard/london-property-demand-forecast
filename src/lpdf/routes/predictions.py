@@ -1,5 +1,6 @@
 from typing import Annotated
 
+import pandas as pd
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
@@ -23,7 +24,7 @@ async def forward(
     model: Annotated[Forecaster, Depends(get_forecaster)],
     session: Annotated[AsyncSession, Depends(get_session)],
     user: Annotated[User, Depends(current_user)],
-):
+) -> PredictionResponse:
     if data.borough not in model.history.borough.values:
         raise HTTPException(
             status_code=404,
@@ -41,10 +42,14 @@ async def forward(
     points = [
         ForecastPoint(
             month=month.date(),
-            sales_count=float(row.sales_count),
-            price_median=float(row.price_median),
+            sales_count=float(sales_count),
+            price_median=float(price_median),
         )
-        for month, row in prediction.iterrows()
+        for month, sales_count, price_median in zip(
+            pd.DatetimeIndex(prediction.index),
+            prediction.sales_count,
+            prediction.price_median,
+        )
     ]
 
     # сохраняем в историю прогнозов

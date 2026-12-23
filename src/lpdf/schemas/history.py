@@ -12,3 +12,7 @@ class HistoryItemResponse(BaseModel):
     borough: str
     months: int
     points: list[ForecastPoint]
+
+
+class DeleteHistoryResponse(BaseModel):
+    deleted: int
