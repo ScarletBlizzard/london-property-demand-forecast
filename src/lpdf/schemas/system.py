@@ -7,6 +7,7 @@ class ModelInfoResponse(BaseModel):
     target: str
     model_type: str
     sha256: str
+    file: str
 
 
 class InfoResponse(BaseModel):
@@ -18,3 +19,8 @@ class InfoResponse(BaseModel):
 
 class HealthResponse(BaseModel):
     status: str
+
+
+class ModelsResponse(BaseModel):
+    history_end: date
+    models: list[ModelInfoResponse]

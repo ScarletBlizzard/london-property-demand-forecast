@@ -147,24 +147,28 @@ uv run pre-commit run --all-files --show-diff-on-failure   # показать, �
 london-property-demand-forecast/
 ├── src/lpdf/                                # код проекта
 │   ├── main.py                              # создание FastAPI приклада с роутами
+│   ├── middleware.py                        # замер времени ответа и запись вызовов для /stats
 │   ├── routes/                              # роуты
 │   │   ├── predictions.py                   # расчет и сохранение прогноза
 │   │   ├── history.py                       # история прогнозов пользователей, удаление истории
 │   │   ├── users.py                         # авторизация, логин
-│   │   └── system.py                        # тех инфо о сервисе
+│   │   └── system.py                        # /info, /models, /health, /stats
 │   ├── schemas/                             # Pydantic-схемы запросов и ответов
 │   │   ├── predictions.py                   # прогноза и результаты
 │   │   ├── history.py                       # история прогнозов
 │   │   ├── users.py                         # пользователи
-│   │   └── system.py                        # информация о моделях и статус сервиса
+│   │   ├── system.py                        # информация о моделях и статус сервиса
+│   │   └── stats.py                         # статистика вызовов и квантили времени ответа
 │   ├── services/                            # бизнес-логика
-│   │   └── forecaster.py                    # загрузка моделей, хеши файлов моделей и прогноз по району
+│   │   ├── forecaster.py                    # загрузка моделей, хеши файлов моделей и прогноз по району
+│   │   └── stats.py                         # запись вызовов и расчёт статистики для /stats
 │   ├── database/                            # работа с PostgreSQL через ORM (SQLAlchemy)
 │   │   ├── session.py                       # фабрика сессий и get_session
 │   │   └── models/                          # ORM-модели
 │   │       ├── __init__.py                  # экспорт моделей и регистрация в Base.metadata
 │   │       ├── base.py                      # это база
 │   │       ├── history.py                   # параметры, результаты и владелец прогноза
+│   │       ├── request_log.py               # вызовы API: маршрут, статус, время ответа
 │   │       └── user.py                      # пользователь и хеш пароля
 │   └── security/                            # безопасность
 │       ├── passwords.py                     # хеширование и проверка паролей
@@ -238,10 +242,12 @@ print(forecast.predict("Barnet", months=6))
 ```
 
 
-## Unit-тесты
+## Тесты и проверка типов
 
 ```bash
-uv run pytest
+uv run pytest     # unit-тесты
+uv run mypy       # проверка типов src/ и tests/ (настройки — [tool.mypy] в pyproject.toml)
+uv run ruff check .
 ```
 
 ## Запуск сервиса через Docker Compose
@@ -311,7 +317,9 @@ curl --fail --retry 10 --retry-connrefused --retry-delay 1 \
 - [Swagger UI — /docs](http://localhost:8000/docs)
 - [OpenAPI-схема — /openapi.json](http://localhost:8000/openapi.json)
 - [Информация о моделях и их хешах — /info](http://localhost:8000/info)
+- [Версии и файлы моделей — /models](http://localhost:8000/models)
 - [Проверка готовности — /health](http://localhost:8000/health)
+- [Статистика вызовов и квантили времени ответа — /stats](http://localhost:8000/stats)
 
 Для работы через Swagger сначала создай пользователя в `POST /users`. Затем
 нажми **Authorize**, введи email в поле `username`, пароль в `password` и нажми
@@ -378,8 +386,31 @@ curl --fail-with-body \
 фильтр по району, `limit` — размер страницы (1–100, по умолчанию 20), `offset` —
 число пропускаемых записей (от 0).
 
+### 5. Очистить историю
+
+```bash
+curl --fail-with-body -X DELETE \
+  'http://localhost:8000/history?borough=Barnet' \
+  -H "Authorization: Bearer $TOKEN"
+```
+
+Ожидаем `200` и `{"deleted": N}` — число удалённых записей. Без `borough` удаляется
+вся личная история. Одну запись удаляет `DELETE /history/{id}` (ответ `204`).
+
+### 6. Статистика вызовов
+
+```bash
+curl --fail-with-body 'http://localhost:8000/stats'
+```
+
+Ожидаем `200`: в `total` — общее число вызовов, ошибок (статус ≥ 400), среднее
+и квантили p50/p95/p99 времени ответа в мс; в `routes` — то же по каждому маршруту.
+Необязательный параметр `since` (например, `?since=2026-12-01T00:00:00Z`)
+ограничивает период. Служебные `/docs`, `/openapi.json`, `/health` и `/stats`
+не учитываются. Маршрут публичный — персональных данных в статистике нет.
+
 Без действующего JWT защищённые маршруты возвращают `401`. Чтение или удаление
-чужой записи по ID возвращает `404`. Неверные параметры запроса дают `422`.
+чужой записи по ID возвращает `403`, несуществующей — `404`. Неверные параметры запроса дают `422`.
 
 ## Управление контейнерами
 
