@@ -1,22 +1,40 @@
+from functools import lru_cache
+from hashlib import sha256
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import pandas as pd
 
 
 class Forecaster:
-    def __init__(self, project_dir=None):
+    def __init__(self, project_dir: str | Path | None = None) -> None:
         """Загружает историю, модели и параметры подготовки признаков из каталога проекта."""
-        root = Path(project_dir) if project_dir else Path(__file__).resolve().parents[2]
+        root = Path(project_dir) if project_dir else Path(__file__).resolve().parents[3]
         self.history = pd.read_csv(
             root / "dataset/data/borough-month-eda.csv", parse_dates=["month"]
         )
-        self.models = {
-            target: pd.read_pickle(root / "models" / f"{target}.pickle")
+        # пути к файлам моделей относительно корня проекта (для /models)
+        self.model_files = {
+            target: Path("models") / f"{target}.pickle"
             for target in ("sales_count", "price_median")
         }
+        self.models: dict[str, dict[str, Any]] = {
+            target: pd.read_pickle(root / file)
+            for target, file in self.model_files.items()
+        }
+        self.model_hashes = {
+            target: sha256((root / file).read_bytes()).hexdigest()
+            for target, file in self.model_files.items()
+        }
 
-    def _features(self, borough, month, values, saved):
+    def _features(
+        self,
+        borough: str,
+        month: pd.Timestamp,
+        values: pd.DataFrame,
+        saved: dict[str, Any],
+    ) -> pd.DataFrame:
         """Собирает признаки одного будущего месяца в том же порядке и масштабе, что при обучении."""
         # Внешние признаки остаются на последнем уровне, обновляем календарь и лаги.
         X = saved["template"].loc[[borough]].copy()
@@ -82,7 +100,7 @@ class Forecaster:
             values.index.max() + pd.offsets.MonthBegin(), periods=months, freq="MS"
         )
         for month in future:
-            row = {"month": month}
+            row: dict[str, float] = {}
             for target, saved in self.models.items():
                 X = self._features(borough, month, values, saved)
                 value = saved["model"].predict(X)[0]
@@ -96,4 +114,10 @@ class Forecaster:
             # Обе модели используют одну историю. Добавляем результаты после двух прогнозов.
             values.loc[month] = [row["sales_count"], row["price_median"]]
             rows.append(row)
-        return pd.DataFrame(rows).set_index("month")
+        return pd.DataFrame(rows, index=pd.DatetimeIndex(future, name="month"))
+
+
+# содаем сервис при первом вызове, а декоратор lru_cache сохранит результат для следующих вызовов
+@lru_cache(maxsize=1)
+def get_forecaster() -> Forecaster:
+    return Forecaster()
