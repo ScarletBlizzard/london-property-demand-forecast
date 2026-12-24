@@ -191,8 +191,15 @@ london-property-demand-forecast/
 │       ├── borough-month.csv                # готовый датасет для EDA
 │       ├── borough-month-eda.csv            # датасет после EDA: отобранные признаки, заполненные пропуски
 │       └── borough-month-eda-scaled.csv     # то же, признаки стандартизованы — на нём обучаются модели
-├── tests/                                   # unit-тесты
-│   └── test_forecaster.py                   # тесты на данных и моделях проекта
+├── tests/                                   # тесты (pytest)
+│   ├── conftest.py                          # тестовая SQLite-БД, HTTP-клиент, поддельный Forecaster
+│   ├── test_forecaster.py                   # прогноз на данных и моделях проекта
+│   ├── test_security.py                     # JWT-токены и current_user
+│   ├── test_users.py                        # /users, /login, /me
+│   ├── test_predictions.py                  # /forward
+│   ├── test_history.py                      # /history: выборка, удаление, доступ к чужим записям
+│   ├── test_stats.py                        # подсчёт статистики вызовов
+│   └── test_system.py                       # /health, /info, /models, /stats
 ├── models/                                  # выбранные регрессии из ML.ipynb
 │   ├── sales_count.pickle                   # модель количества сделок
 │   └── price_median.pickle                  # модель медианной цены
@@ -245,10 +252,22 @@ print(forecast.predict("Barnet", months=6))
 ## Тесты и проверка типов
 
 ```bash
-uv run pytest     # unit-тесты
+uv run pytest     # все тесты
 uv run mypy       # проверка типов src/ и tests/ (настройки — [tool.mypy] в pyproject.toml)
 uv run ruff check .
 ```
+
+Для тестов не нужны ни Docker, ни PostgreSQL, ни `.env`:
+
+- каждый тест получает новую SQLite-БД во временном файле (драйвер `aiosqlite`),
+  таблицы создаются по моделям SQLAlchemy, миграции Alembic не запускаются;
+- `DATABASE_URL` и `JWT_SECRET` задаются в `tests/conftest.py` и перекрывают значения
+  из окружения, так что тесты не подключатся к настоящей БД;
+- в тестах API настоящий `Forecaster` заменён на `FakeForecaster` с фиксированными
+  значениями. Прогноз на реальных моделях и CSV проверяет только `test_forecaster.py`.
+
+Ограничение SQLite: часовой пояс у дат не хранится, поэтому фильтр `/stats?since=`
+проверяется только с датами в UTC.
 
 ## Запуск сервиса через Docker Compose
 
